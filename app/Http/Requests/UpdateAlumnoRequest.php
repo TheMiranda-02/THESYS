@@ -1,0 +1,126 @@
+<?php
+
+namespace App\Http\Requests;
+
+use Illuminate\Contracts\Validation\ValidationRule;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+
+/**
+ * VALIDACIÓN PARA LA ACTUALIZACIÓN DE UN ALUMNO
+ * Ignora los registros del propio alumno al validar campos únicos (email, matrícula, CURP).
+ */
+class UpdateAlumnoRequest extends FormRequest
+{
+    /**
+     * Determine if the user is authorized to make this request.
+     */
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    /**
+     * Get the validation rules that apply to the request.
+     *
+     * @return array<string, ValidationRule|array<mixed>|string>
+     */
+    public function rules(): array
+    {
+        // Obtenemos el ID del alumno o usuario enviado en la ruta (ej: /admin/alumnos/{alumno})
+        $alumnoParam = $this->route('alumno');
+        $idUsuario = is_object($alumnoParam)
+            ? ($alumnoParam->id_usuario ?? $alumnoParam->id)
+            : $alumnoParam;
+
+        return [
+            // Correo en tabla users: se ignora su propio ID
+            'email' => [
+                'required',
+                'string',
+                'email',
+                'max:255',
+                'ends_with:@unach.mx',
+                Rule::unique('users', 'email')->ignore($idUsuario, 'id'),
+            ],
+            // Datos personales
+            'nombre' => ['required', 'string', 'max:100', 'regex:/^[\pL\s]+$/u'],
+            'apellido_p' => ['required', 'string', 'max:100', 'regex:/^[\pL\s]+$/u'],
+            'apellido_m' => ['required', 'string', 'max:100', 'regex:/^[\pL\s]+$/u'],
+            'fecha_nacimiento' => ['required', 'date', 'before:today'],
+            'sexo' => ['required', 'string', 'in:Masculino,Femenino,Otro'],
+            'curp' => [
+                'required',
+                'string',
+                'size:18',
+                'regex:/^[A-Z]{4}\d{6}[HM][A-Z]{5}[A-Z0-9]\d$/i',
+                Rule::unique('tblalumnos', 'curp')->ignore($idUsuario, 'id_usuario'),
+            ],
+            'telefono' => ['nullable', 'string', 'digits:10'],
+            'matricula' => [
+                'required',
+                'string',
+                'max:10',
+                'regex:/^[A-Z0-9]+$/i',
+                Rule::unique('tblalumnos', 'matricula')->ignore($idUsuario, 'id_usuario'),
+            ],
+            // Domicilio
+            'calle' => ['nullable', 'string', 'max:150'],
+            'colonia' => ['nullable', 'string', 'max:100'],
+            'codigo_postal' => ['nullable', 'string', 'digits:5'],
+            // Datos académicos
+            'id_carrera' => ['required', 'integer', 'exists:tblcarreras,id_carrera'],
+            'turno' => ['required', 'string', 'in:Matutino,Vespertino,Mixto'],
+            'fecha_ingreso' => ['required', 'date'],
+            'generacion' => [
+                'required',
+                'string',
+                'regex:/^\d{4}-\d{4}$/',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (is_string($value) && preg_match('/^(\d{4})-(\d{4})$/', $value, $matches)) {
+                        if ((int) $matches[2] < (int) $matches[1]) {
+                            $fail('El año de término de la generación no puede ser menor al año de inicio.');
+                        }
+                    }
+                },
+            ],
+            'estado_academico' => ['required', 'string', 'in:Activo,Egresado,Baja temporal,Baja definitiva'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'email.required' => 'El correo institucional es obligatorio.',
+            'email.email' => 'Ingresa un formato de correo electrónico válido.',
+            'email.ends_with' => 'El correo debe ser institucional con terminación obligatoria @unach.mx.',
+            'email.unique' => 'Ya existe otro usuario registrado con este correo institucional.',
+            'nombre.required' => 'El nombre del alumno es obligatorio.',
+            'nombre.regex' => 'El nombre solo puede contener letras y espacios.',
+            'apellido_p.required' => 'El apellido paterno es obligatorio.',
+            'apellido_p.regex' => 'El apellido paterno solo puede contener letras y espacios.',
+            'apellido_m.required' => 'El apellido materno es obligatorio.',
+            'apellido_m.regex' => 'El apellido materno solo puede contener letras y espacios.',
+            'fecha_nacimiento.required' => 'La fecha de nacimiento es obligatoria.',
+            'fecha_nacimiento.before' => 'La fecha de nacimiento no puede ser futura.',
+            'sexo.required' => 'Debes seleccionar el sexo del alumno.',
+            'curp.required' => 'La CURP es obligatoria.',
+            'curp.size' => 'La CURP debe tener exactamente 18 caracteres.',
+            'curp.regex' => 'El formato de la CURP no es válido (ej: ABCD010203HDFRRN09).',
+            'curp.unique' => 'Ya existe otro alumno registrado con esta CURP.',
+            'telefono.digits' => 'El teléfono debe contener exactamente 10 dígitos numéricos.',
+            'matricula.required' => 'La matrícula escolar es obligatoria.',
+            'matricula.regex' => 'La matrícula solo puede contener letras y números sin espacios.',
+            'matricula.unique' => 'Ya existe otro alumno registrado con esta matrícula.',
+            'calle.max' => 'La calle y número no pueden exceder 150 caracteres.',
+            'colonia.max' => 'La colonia no puede exceder 100 caracteres.',
+            'codigo_postal.digits' => 'El código postal debe contener exactamente 5 dígitos numéricos.',
+            'id_carrera.required' => 'Debes asignar una carrera al alumno.',
+            'id_carrera.exists' => 'La carrera seleccionada no existe en el catálogo.',
+            'turno.required' => 'Debes especificar el turno escolar.',
+            'fecha_ingreso.required' => 'La fecha de ingreso es obligatoria.',
+            'generacion.required' => 'Debes especificar la generación escolar (ej: 2022-2026).',
+            'generacion.regex' => 'La generación debe tener el formato YYYY-YYYY sin espacios (ej: 2022-2026).',
+        ];
+    }
+}
